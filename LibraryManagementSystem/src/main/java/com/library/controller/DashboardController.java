@@ -266,10 +266,12 @@ public class DashboardController {
   e.printStackTrace();
   String message=e.getMessage()==null?"An unexpected error occurred.":e.getMessage();
   if(e instanceof NumberFormatException)message="Please enter whole numbers for year and quantity.";
-  if(e instanceof java.sql.SQLException sql && sql.getErrorCode()==1062)
-   message="A unique ID, ISBN or email already exists. Use a different value.";
-  if(e instanceof java.sql.SQLException sql && sql.getErrorCode()==1451)
-   message="This entry has borrowing history and cannot be deleted.";
+  for(Throwable cause=e; cause!=null; cause=cause.getCause()){
+   if(cause instanceof org.hibernate.exception.ConstraintViolationException){
+    message="A unique ID, ISBN or email already exists, or the record is referenced by another entry.";
+    break;
+   }
+  }
   Dialogs.error("Operation failed",message);
  }
 }

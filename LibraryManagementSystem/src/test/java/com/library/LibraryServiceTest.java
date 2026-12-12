@@ -4,6 +4,7 @@ import com.library.dto.*;
 import com.library.service.AuthService;
 import com.library.service.LibraryService;
 import com.library.util.DB;
+import com.library.util.HibernateUtil;
 import org.junit.jupiter.api.*;
 import java.sql.Statement;
 import java.time.LocalDate;
@@ -30,6 +31,7 @@ class LibraryServiceTest {
         }
     }
     @AfterEach void cleanup() {
+        HibernateUtil.shutdown();
         for (String key : new String[]{"url", "username", "password"})
             System.clearProperty("library.db." + key);
     }
