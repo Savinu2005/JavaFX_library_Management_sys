@@ -1,6 +1,6 @@
-# BookNest – Library Management System
+# BookNest – Library Management System with DTO Classes
 
-Java 21 • JavaFX 21 • Maven • MySQL 8
+Java 21 • JavaFX 21 • Maven • MySQL 8 • DTO-based layered architecture
 
 ## Features
 
@@ -43,19 +43,36 @@ Environment overrides: LIBRARY_DB_URL, LIBRARY_DB_USER, LIBRARY_DB_PASSWORD. Nev
 View (FXML, CSS, JavaFX controls)
           ↓
 Controller (LoginController, DashboardController)
-          ↓
-Service (AuthService, LibraryService: validation/business rules)
-          ↓
+          ↕ DTOs (book, member, borrowing, dashboard and requests)
+Service (AuthService, LibraryService: validation/business rules; DtoMapper)
+          ↕ Model objects / validated values
 DAO (AuthDAO, LibraryDAO: JDBC and transactions)
           ↓
 DB utility → MySQL
 ```
 
-Model classes Book, Member and Borrowing carry data between layers. Prepared statements bind input; issuing and returning books use transactions and row locks. Stock edits preserve checked-out quantity. Books/members with borrowing history cannot be deleted; history stays intact.
+DAO model classes Book, Member and Borrowing stay behind the service boundary. The controller exclusively uses immutable read DTOs and request DTOs for library operations. Prepared statements bind input; issuing and returning books use transactions and row locks. Stock edits preserve checked-out quantity. Books/members with borrowing history cannot be deleted; history stays intact.
+
+## DTO classes
+
+The `com.library.dto` package contains Java 21 records, which supply immutable components and accessor methods.
+
+| DTO | Purpose |
+| --- | --- |
+| BookDTO | Catalog row and available stock |
+| MemberDTO | Registered member row |
+| BorrowingDTO | Loan/history row including calculated display status |
+| DashboardDTO | Four dashboard totals |
+| BookRequestDTO | Book create/edit payload (no editable available stock) |
+| MemberRequestDTO | Member registration/edit payload |
+| IssueRequestDTO | Member ID, book ID, issue and due dates |
+| ReturnRequestDTO | Loan ID and return date |
+
+Example flow: the JavaFX Add Book controller constructs a `BookRequestDTO`; `LibraryService.addBook` validates the request and calls the DAO. When the catalog is displayed, `LibraryService.books` maps database model objects into `BookDTO` instances using `DtoMapper`. The DAO, SQL schema and JavaFX screen layout are unchanged.
 
 ## Test coverage
 
-`mvn clean test` runs five JUnit tests on an isolated H2 database in MySQL compatibility mode. The actual MySQL server is never modified by these tests. They cover login, dashboard, book CRUD/search, member CRUD, date/input validation, stock changes, overdue status, returning and duplicate return rejection.
+`mvn clean test` runs six JUnit tests on an isolated H2 database in MySQL compatibility mode. The actual MySQL server is never modified by these tests. They cover login, dashboard, book CRUD/search, member CRUD, date/input validation, stock changes, overdue status, returning and duplicate return rejection, DTO mapping and immutable snapshots.
 
 Manual MySQL verification before submitting:
 
