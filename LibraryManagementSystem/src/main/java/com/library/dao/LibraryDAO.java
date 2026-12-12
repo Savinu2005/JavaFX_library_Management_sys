@@ -138,6 +138,42 @@ public class LibraryDAO {
         }
     }
 
+    public void updateBook(int id, String isbn, String title, String author,
+                           String category, int year, int quantity) throws Exception {
+        // Preserve the number of checked-out copies when the total stock changes.
+        String sql = "UPDATE books SET isbn=?, title=?, author=?, category=?, published_year=?, "
+                + "available_quantity=?-(quantity-available_quantity), quantity=? "
+                + "WHERE id=? AND quantity-available_quantity<=?";
+        try (Connection c = DB.getConnection(); PreparedStatement p = c.prepareStatement(sql)) {
+            p.setString(1, isbn);
+            p.setString(2, title);
+            p.setString(3, author);
+            p.setString(4, category);
+            p.setInt(5, year);
+            p.setInt(6, quantity);
+            p.setInt(7, quantity);
+            p.setInt(8, id);
+            p.setInt(9, quantity);
+            if (p.executeUpdate() == 0) {
+                throw new IllegalArgumentException("Book not found or quantity is below the number of borrowed copies.");
+            }
+        }
+    }
+
+    public void deleteBook(int id) throws Exception {
+        // The foreign key also protects history if a concurrent issue occurs.
+        try (Connection c = DB.getConnection();
+             PreparedStatement p = c.prepareStatement(
+                     "DELETE FROM books WHERE id=? AND NOT EXISTS "
+                     + "(SELECT 1 FROM borrowings WHERE book_id=?)")) {
+            p.setInt(1, id);
+            p.setInt(2, id);
+            if (p.executeUpdate() == 0) {
+                throw new IllegalArgumentException("Book not found or has borrowing history. It cannot be deleted.");
+            }
+        }
+    }
+
     public void addMember(
             String code,
             String name,
@@ -259,7 +295,7 @@ public class LibraryDAO {
             LocalDate due
     ) throws Exception {
 
-        if (due.isBefore(issue)) {
+        if (issue == null || due == null || due.isBefore(issue)) {
             throw new IllegalArgumentException(
                     "Due date cannot be before issue date."
             );
@@ -318,6 +354,7 @@ public class LibraryDAO {
     }
 
     public void returnBook(int borrowingId, LocalDate date) throws Exception {
+        if (date == null) throw new IllegalArgumentException("Return date is required.");
 
         try (Connection c = DB.getConnection()) {
             c.setAutoCommit(false);
@@ -326,7 +363,7 @@ public class LibraryDAO {
                 int bookId;
 
                 try (PreparedStatement p = c.prepareStatement(
-                        "SELECT book_id, return_date FROM borrowings " +
+                        "SELECT book_id, return_date, issue_date FROM borrowings " +
                                 "WHERE id=? FOR UPDATE")) {
 
                     p.setInt(1, borrowingId);
@@ -344,6 +381,9 @@ public class LibraryDAO {
                             );
                         }
 
+                        if (date.isBefore(r.getDate("issue_date").toLocalDate())) {
+                            throw new IllegalArgumentException("Return date cannot be before the issue date.");
+                        }
                         bookId = r.getInt("book_id");
                     }
                 }
