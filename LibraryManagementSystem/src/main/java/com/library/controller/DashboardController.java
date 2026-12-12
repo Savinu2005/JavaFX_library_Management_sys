@@ -6,7 +6,6 @@ import com.library.model.*;
 import com.library.util.Dialogs;
 import javafx.beans.property.SimpleStringProperty;
 import javafx.collections.FXCollections;
-import javafx.geometry.Insets;
 import javafx.scene.Node;
 import javafx.scene.control.*;
 import javafx.scene.layout.*;
@@ -102,10 +101,10 @@ public class DashboardController {
  private void booksPage() throws Exception {
   TextField search=field("Search ISBN, title, author or category");
   TableView<Book> table=new TableView<>();
-  table.getColumns().addAll(col("ISBN",(Book b)->b.isbn),col("Title",(Book b)->b.title),
+  table.getColumns().addAll(List.of(col("ISBN",(Book b)->b.isbn),col("Title",(Book b)->b.title),
    col("Author",(Book b)->b.author),col("Category",(Book b)->b.category),
    col("Year",(Book b)->String.valueOf(b.year)),col("Quantity",(Book b)->String.valueOf(b.quantity)),
-   col("Available",(Book b)->String.valueOf(b.available)));
+   col("Available",(Book b)->String.valueOf(b.available))));
   table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
   table.setPrefHeight(320);
   List<Book> all=service.books();

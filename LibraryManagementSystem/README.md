@@ -1,19 +1,82 @@
+# BookNest – Library Management System
 
+Java 21 • JavaFX 21 • Maven • MySQL 8
 
+## Features
 
+- Librarian login and logout (coursework demo account).
+- Dashboard: book titles, registered members, active loans and overdue loans.
+- Book catalog: add, list, search, edit and delete books.
+- Member administration: register, search, edit and delete members.
+- Issue/return books: stock checks, date validation and transactional updates.
+- Filter/search borrowing history; preserve historical relationships.
+- Clear validation messages and confirmation before deletion.
 
-## Setup
-1. Create the database by running `database/library_db.sql` in MySQL Workbench.
-2. Open `src/main/resources/db.properties` and set your MySQL username/password.
-3. From this project folder, run:
+## Run in IntelliJ IDEA (Windows)
 
-   ```bash
-   mvn clean javafx:run
+1. Install JDK 21, MySQL Server 8 and MySQL Workbench. Start MySQL Server.
+2. In Workbench, open and execute the entire `database/library_db.sql` script. It creates the schema and demo records without dropping existing tables.
+3. Copy `db.local.properties.example` to `db.local.properties` **beside pom.xml**, not inside src. Replace the username/password with your local MySQL credentials. Do not commit this file.
+
+   ```properties
+   db.url=jdbc:mysql://localhost:3306/library_management?serverTimezone=Asia/Colombo
+   db.username=root
+   db.password=YOUR_MYSQL_PASSWORD
    ```
 
-Demo login: `admin` / `admin123`.
+4. Open this **LibraryManagementSystem folder** (the one containing pom.xml) in IntelliJ IDEA. Choose JDK 21 under Project Structure. Allow Maven to import dependencies.
+5. Open the Maven tool window, expand Plugins → javafx → double-click **javafx:run**. This works with IntelliJ's bundled Maven without requiring the mvn command in PowerShell. First import requires internet access.
+6. Sign in with demo username **admin**, password **admin123**. These are application login details, not MySQL credentials.
 
+Alternatively, with Maven installed, run:
 
+```bash
+mvn clean test
+mvn javafx:run
+```
 
+Environment overrides: LIBRARY_DB_URL, LIBRARY_DB_USER, LIBRARY_DB_PASSWORD. Never publish real passwords. The seeded librarian password is a simple demo credential; this is a classroom application, not production authentication.
 
+## Architecture
 
+```text
+View (FXML, CSS, JavaFX controls)
+          ↓
+Controller (LoginController, DashboardController)
+          ↓
+Service (AuthService, LibraryService: validation/business rules)
+          ↓
+DAO (AuthDAO, LibraryDAO: JDBC and transactions)
+          ↓
+DB utility → MySQL
+```
+
+Model classes Book, Member and Borrowing carry data between layers. Prepared statements bind input; issuing and returning books use transactions and row locks. Stock edits preserve checked-out quantity. Books/members with borrowing history cannot be deleted; history stays intact.
+
+## Test coverage
+
+`mvn clean test` runs five JUnit tests on an isolated H2 database in MySQL compatibility mode. The actual MySQL server is never modified by these tests. They cover login, dashboard, book CRUD/search, member CRUD, date/input validation, stock changes, overdue status, returning and duplicate return rejection.
+
+Manual MySQL verification before submitting:
+
+1. Start the application and sign in.
+2. Add a new book; search it, update quantity, then delete an unused book.
+3. Register a member, edit member details, delete an unused member.
+4. Issue a book and verify available stock is reduced by one.
+5. Create a past-due loan and verify the dashboard and history status.
+6. Return it; verify stock and loan counts recover and a second return is rejected.
+7. Close and reopen the application to verify persisted data.
+
+## GitHub and assignment submission
+
+The archive preserves your existing Git repository and adds real commits for this work. Open the outer repository folder (the parent of this Maven project) in a terminal:
+
+```bash
+git status
+git log --oneline -8
+git remote -v
+```
+
+The original remote is preserved. Before pushing, rotate any MySQL password previously stored in the old Git history: removing a password from the latest commit does not erase past commits. Never commit the local config file. Do not force-push or rewrite history without reviewing the existing repository. Confirm the remote and branch, reconcile any remote changes, then push the appropriate branch.
+
+For the submission PDF, include the student name/ID, project title, public GitHub link, real commit history screenshot, and screenshots from your running MySQL-backed application (login, dashboard, book management, member management, issue, return, borrowing history).

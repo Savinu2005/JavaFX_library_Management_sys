@@ -1,6 +1,5 @@
 package com.library;
 
-import com.library.dao.LibraryDAO;
 import com.library.model.*;
 import com.library.service.AuthService;
 import com.library.service.LibraryService;
