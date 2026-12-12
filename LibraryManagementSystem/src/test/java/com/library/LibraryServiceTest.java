@@ -91,6 +91,43 @@ class LibraryServiceTest {
         assertEquals("RETURNED", service.borrowings().getFirst().displayStatus());
     }
 
+    @Test void dtoMappingPreservesValuesAndSnapshots() throws Exception {
+        BookRequestDTO request = new BookRequestDTO("DTO-1", "DTO Book", "Demo Author", "CS", 2024, 3);
+        service.addBook(request);
+        BookDTO original = service.books("DTO-1").getFirst();
+        assertEquals(request.isbn(), original.isbn());
+        assertEquals(request.title(), original.title());
+        assertEquals(request.author(), original.author());
+        assertEquals(request.category(), original.category());
+        assertEquals(request.year(), original.year());
+        assertEquals(request.quantity(), original.quantity());
+        assertEquals(3, original.available());
+        assertTrue(original.getClass().isRecord());
+
+        MemberDTO member = service.members("M001").getFirst();
+        assertEquals("M001", member.code());
+        LocalDate today = LocalDate.now();
+        service.issue(new IssueRequestDTO(member.id(), original.id(), today, today.plusDays(14)));
+        BookDTO after = service.books("DTO-1").getFirst();
+        assertEquals(2, after.available());
+        assertEquals(3, original.available());  // The earlier read DTO is unchanged.
+        BorrowingDTO loan = service.borrowings().getFirst();
+        assertEquals(original.id(), loan.bookId());
+        assertEquals(member.id(), loan.memberId());
+        assertEquals(member.name(), loan.memberName());
+        assertEquals(original.title(), loan.title());
+        assertEquals(today, loan.issueDate());
+        assertEquals(today.plusDays(14), loan.dueDate());
+        assertEquals("BORROWED", loan.displayStatus());
+        assertNull(loan.returnDate());
+        DashboardDTO counts = service.dashboard();
+        assertEquals(1, counts.borrowed());
+        service.returnBook(new ReturnRequestDTO(loan.id(), today));
+        assertEquals("RETURNED", service.borrowings().getFirst().displayStatus());
+        assertEquals(3, service.books("DTO-1").getFirst().available());
+        assertEquals(1, counts.borrowed());  // Dashboard snapshots also remain immutable.
+    }
+
     @Test void invalidInputsDoNotReachDatabase() {
         assertThrows(IllegalArgumentException.class,
                 () -> service.addBook(new BookRequestDTO("X", "Title", "Author", "CS", 2020, 0)));
