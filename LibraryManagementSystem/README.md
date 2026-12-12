@@ -1,6 +1,6 @@
-# BookNest – Library Management System with DTO Classes
+# BookNest – Library Management System with Hibernate ORM
 
-Java 21 • JavaFX 21 • Maven • MySQL 8 • DTO-based layered architecture
+Java 21 • JavaFX 21 • Maven • MySQL 8 • Hibernate ORM 6.6 • DTO-based layered architecture
 
 ## Features
 
@@ -46,12 +46,12 @@ Controller (LoginController, DashboardController)
           ↕ DTOs (book, member, borrowing, dashboard and requests)
 Service (AuthService, LibraryService: validation/business rules; DtoMapper)
           ↕ Model objects / validated values
-DAO (AuthDAO, LibraryDAO: JDBC and transactions)
+DAO (AuthDAO, LibraryDAO: sessions, HQL and transactions)
           ↓
-DB utility → MySQL
+HibernateUtil → JPA entities → MySQL
 ```
 
-DAO model classes Book, Member and Borrowing stay behind the service boundary. The controller exclusively uses immutable read DTOs and request DTOs for library operations. Prepared statements bind input; issuing and returning books use transactions and row locks. Stock edits preserve checked-out quantity. Books/members with borrowing history cannot be deleted; history stays intact.
+DAO model classes Book, Member and Borrowing stay behind the service boundary. The controller exclusively uses immutable read DTOs and request DTOs for library operations. Hibernate HQL binds query parameters; issuing and returning books use transactions and pessimistic row locks. Stock edits preserve checked-out quantity. Books/members with borrowing history cannot be deleted; history stays intact.
 
 ## DTO classes
 
@@ -68,11 +68,20 @@ The `com.library.dto` package contains Java 21 records, which supply immutable c
 | IssueRequestDTO | Member ID, book ID, issue and due dates |
 | ReturnRequestDTO | Loan ID and return date |
 
-Example flow: the JavaFX Add Book controller constructs a `BookRequestDTO`; `LibraryService.addBook` validates the request and calls the DAO. When the catalog is displayed, `LibraryService.books` maps database model objects into `BookDTO` instances using `DtoMapper`. The DAO, SQL schema and JavaFX screen layout are unchanged.
+Example flow: the JavaFX Add Book controller constructs a `BookRequestDTO`; `LibraryService.addBook` validates the request and calls the DAO. When the catalog is displayed, `LibraryService.books` maps database model objects into `BookDTO` instances using `DtoMapper`. The DAO now uses Hibernate-managed entities and HQL. The SQL schema and JavaFX screen layout are unchanged.
+
+## Hibernate ORM
+
+- `BookEntity`, `MemberEntity`, `BorrowingEntity` and `LibrarianEntity` use Jakarta Persistence annotations for the existing tables.
+- `BorrowingEntity` has two lazy many-to-one relationships via the existing book and member foreign keys. Loan history uses HQL join fetch to map records before closing the session.
+- `hibernate.cfg.xml` registers mappings and disables automatic schema changes. `HibernateUtil` loads the same local database credentials, opens a session and transaction for each DAO operation, commits on success and rolls back on failure.
+- `persist`, managed entity dirty checking, `remove`, typed HQL selection queries, and pessimistic locks replace direct JDBC CRUD. The DB utility retains a JDBC connection helper only for setting up isolated test schemas.
+- Keep `db.local.properties` and execute the supplied SQL script for a fresh install. Hibernate does not drop or recreate the existing schema.
+- The built-in connection pool is suitable for this standalone coursework demonstration, not a production server.
 
 ## Test coverage
 
-`mvn clean test` runs six JUnit tests on an isolated H2 database in MySQL compatibility mode. The actual MySQL server is never modified by these tests. They cover login, dashboard, book CRUD/search, member CRUD, date/input validation, stock changes, overdue status, returning and duplicate return rejection, DTO mapping and immutable snapshots.
+`mvn clean test` runs eight JUnit tests on an isolated H2 database in MySQL compatibility mode. The actual MySQL server is never modified by these tests. They cover login, dashboard, book CRUD/search, member CRUD, date/input validation, stock changes, overdue status, returning and duplicate return rejection, DTO mapping and immutable snapshots, Hibernate mappings, rollback after a flushed insert, and concurrent stock locking.
 
 Manual MySQL verification before submitting:
 
