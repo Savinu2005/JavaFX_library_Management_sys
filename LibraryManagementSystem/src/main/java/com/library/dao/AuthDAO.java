@@ -1,6 +1,5 @@
 package com.library.dao;
 
-import com.library.entity.LibrarianEntity;
 import com.library.util.HibernateUtil;
 
 public class AuthDAO {

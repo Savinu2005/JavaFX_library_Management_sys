@@ -130,6 +130,48 @@ class LibraryServiceTest {
         assertEquals(1, counts.borrowed());  // Dashboard snapshots also remain immutable.
     }
 
+    @Test void hibernateEntityMappingsAndTransactionRollback() throws Exception {
+        var factory = HibernateUtil.getSessionFactory();
+        assertEquals(4, factory.getMetamodel().getEntities().size());
+        assertThrows(IllegalStateException.class, () -> HibernateUtil.inTransaction(session -> {
+            session.persist(new com.library.entity.BookEntity(
+                    "ROLLBACK-1", "Rollback Test", "Author", "CS", 2024, 2));
+            session.flush();
+            throw new IllegalStateException("Roll back an already flushed insert");
+        }));
+        assertTrue(service.books("ROLLBACK-1").isEmpty());
+        service.addBook(new BookRequestDTO("ROLLBACK-1", "Retry", "Author", "CS", 2024, 2));
+        assertEquals(2, service.books("ROLLBACK-1").getFirst().available());
+    }
+
+    @Test void locksPreventConcurrentOverIssue() throws Exception {
+        service.addBook(new BookRequestDTO("LOCK-1", "Lock Test", "Author", "CS", 2024, 1));
+        service.addMember(new MemberRequestDTO("LOCK-M", "Lock Member", "lock@example.org", "0771234567", "Kandy"));
+        int book = service.books("LOCK-1").getFirst().id();
+        int first = service.members("M001").getFirst().id();
+        int second = service.members("LOCK-M").getFirst().id();
+        LocalDate today = LocalDate.now();
+        var barrier = new java.util.concurrent.CyclicBarrier(2);
+        try (var pool = java.util.concurrent.Executors.newFixedThreadPool(2)) {
+            java.util.function.IntFunction<java.util.concurrent.Callable<Boolean>> attempt = member -> () -> {
+                barrier.await(10, java.util.concurrent.TimeUnit.SECONDS);
+                try {
+                    service.issue(new IssueRequestDTO(member, book, today, today.plusDays(14)));
+                    return true;
+                } catch (IllegalArgumentException noStock) {
+                    assertTrue(noStock.getMessage().contains("No available copies"));
+                    return false;
+                }
+            };
+            var a = pool.submit(attempt.apply(first));
+            var b = pool.submit(attempt.apply(second));
+            assertNotEquals(a.get(10, java.util.concurrent.TimeUnit.SECONDS),
+                    b.get(10, java.util.concurrent.TimeUnit.SECONDS));
+        }
+        assertEquals(0, service.books("LOCK-1").getFirst().available());
+        assertEquals(1, service.borrowings().size());
+    }
+
     @Test void invalidInputsDoNotReachDatabase() {
         assertThrows(IllegalArgumentException.class,
                 () -> service.addBook(new BookRequestDTO("X", "Title", "Author", "CS", 2020, 0)));
