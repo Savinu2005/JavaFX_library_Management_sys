@@ -28,5 +28,8 @@ public class Main extends Application {
             FXMLLoader.load(Main.class.getResource("/com/library/main.fxml")), 1250, 800));
     }
 
+    @Override
+    public void stop() { com.library.util.HibernateUtil.shutdown(); }
+
     public static void main(String[] args) { launch(args); }
 }

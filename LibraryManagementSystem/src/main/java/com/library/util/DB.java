@@ -13,6 +13,12 @@ public final class DB {
     private DB() {}
 
     public static Connection getConnection() throws SQLException {
+        Properties props = settings();
+        return DriverManager.getConnection(props.getProperty("db.url"), props.getProperty("db.username"), props.getProperty("db.password"));
+    }
+
+    /** Shared connection settings; raw JDBC is retained only for test schema setup. */
+    public static Properties settings() throws SQLException {
         Properties props = new Properties();
         try (InputStream in = DB.class.getResourceAsStream("/db.properties")) {
             if (in == null) throw new IllegalStateException("db.properties not found");
@@ -26,10 +32,11 @@ public final class DB {
         } catch (Exception e) {
             throw new SQLException("Unable to read database configuration", e);
         }
-        return DriverManager.getConnection(
-            setting(props, "LIBRARY_DB_URL", "db.url"),
-            setting(props, "LIBRARY_DB_USER", "db.username"),
-            setting(props, "LIBRARY_DB_PASSWORD", "db.password"));
+        Properties resolved = new Properties();
+        resolved.setProperty("db.url", setting(props, "LIBRARY_DB_URL", "db.url"));
+        resolved.setProperty("db.username", setting(props, "LIBRARY_DB_USER", "db.username"));
+        resolved.setProperty("db.password", setting(props, "LIBRARY_DB_PASSWORD", "db.password"));
+        return resolved;
     }
 
     private static String setting(Properties props, String env, String key) {
