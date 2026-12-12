@@ -33,6 +33,8 @@ public final class DB {
     }
 
     private static String setting(Properties props, String env, String key) {
+        String override = System.getProperty("library." + key);
+        if (override != null) return override;
         String value = System.getenv(env);
         return value != null ? value : props.getProperty(key);
     }
