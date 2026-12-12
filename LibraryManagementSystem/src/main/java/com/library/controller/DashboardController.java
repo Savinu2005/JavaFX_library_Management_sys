@@ -1,7 +1,7 @@
 package com.library.controller;
 
 import com.library.Main;
-import com.library.dao.LibraryDAO;
+import com.library.service.LibraryService;
 import com.library.model.*;
 import com.library.util.Dialogs;
 import javafx.beans.property.SimpleStringProperty;
@@ -14,7 +14,7 @@ import java.time.LocalDate;
 import java.util.List;
 
 public class DashboardController {
- private final LibraryDAO dao=new LibraryDAO();
+ private final LibraryService service=new LibraryService();
  @javafx.fxml.FXML private BorderPane root;
  private Label pageHeading;
  private VBox content;
@@ -24,7 +24,7 @@ public class DashboardController {
   Label brand=new Label("BOOKNEST");brand.getStyleClass().add("brand");
   Label sub=new Label("LIBRARY MANAGEMENT");sub.getStyleClass().add("sidebar-subtitle");
   sidebar.getChildren().addAll(brand,sub,new Separator());
-  String[] pages={"Dashboard","Add Book","Add Member","Manage Members","Issue Book","Return Book","Borrowing History"};
+  String[] pages={"Dashboard","Add Book","Manage Books","Add Member","Manage Members","Issue Book","Return Book","Borrowing History"};
   for(String page:pages){
    Button b=new Button(page);b.getStyleClass().add("nav-button");b.setMaxWidth(Double.MAX_VALUE);
    b.setOnAction(e->show(page));sidebar.getChildren().add(b);
@@ -44,16 +44,21 @@ public class DashboardController {
  private void show(String page){
   pageHeading.setText(page);content.getChildren().clear();
   try{switch(page){
-   case "Dashboard"->dashboard();case "Add Book"->addBookForm();case "Add Member"->addMemberForm();
+   case "Dashboard"->dashboard();case "Add Book"->addBookForm();case "Manage Books"->booksPage();case "Add Member"->addMemberForm();
    case "Manage Members"->membersPage();case "Issue Book"->issuePage();
    case "Return Book"->returnPage();case "Borrowing History"->historyPage();
   }}catch(Exception e){error(e);}
  }
  private void dashboard() throws Exception {
   HBox cards=new HBox(14);
-  cards.getChildren().addAll(stat("Total Books",dao.count("books")),stat("Total Members",dao.count("members")),
-   stat("Currently Borrowed",dao.borrowedCount()),stat("Overdue Books",dao.overdueCount()));
-  content.getChildren().addAll(cards,section("Welcome to BookNest","Use the navigation menu to manage books, members, issuing, returns and borrowing history."));
+  LibraryService.Dashboard stats=service.dashboard();
+  cards.getChildren().addAll(stat("Total Book Titles",stats.books()),stat("Total Members",stats.members()),
+   stat("Currently Borrowed",stats.borrowed()),stat("Overdue Books",stats.overdue()));
+  content.getChildren().addAll(cards,section("Welcome to BookNest","Manage books, members, lending and returns from the navigation menu."));
+  TableView<Borrowing> overdue=borrowingTable(service.borrowings().stream()
+    .filter(b->b.returnDate==null && b.dueDate.isBefore(LocalDate.now())).toList());
+  overdue.setPlaceholder(new Label("No overdue books")); overdue.setPrefHeight(270);
+  form("Overdue loans",overdue,secondary("Refresh dashboard",()->show("Dashboard")));
  }
  private VBox stat(String name,int value){
   VBox b=new VBox(8);b.getStyleClass().add("stat-card");b.setPrefWidth(220);
@@ -73,7 +78,7 @@ public class DashboardController {
   Button b=new Button(text);b.getStyleClass().add("secondary-button");b.setOnAction(e->action.run());return b;
  }
  private void form(String title,Node... nodes){
-  VBox box=new VBox(12);box.getStyleClass().add("form-card");box.setMaxWidth(780);
+  VBox box=new VBox(12);box.getStyleClass().add("form-card");box.setMaxWidth(Double.MAX_VALUE);
   Label t=new Label(title);t.getStyleClass().add("section-title");box.getChildren().add(t);
   box.getChildren().addAll(nodes);content.getChildren().add(box);
  }
@@ -83,16 +88,63 @@ public class DashboardController {
   Button save=primary("Add Book",()->{
    try{
     if(blank(isbn,title,author,category,year,qty))return;
-    int y=Integer.parseInt(year.getText()),q=Integer.parseInt(qty.getText());
+    int y=Integer.parseInt(year.getText().strip()),q=Integer.parseInt(qty.getText().strip());
     if(y<0||q<1)throw new IllegalArgumentException("Year must be zero or greater and quantity must be at least 1.");
-    dao.addBook(isbn.getText().trim(),title.getText().trim(),author.getText().trim(),
+    service.addBook(isbn.getText().trim(),title.getText().trim(),author.getText().trim(),
      category.getText().trim(),y,q);
-    Dialogs.info("Success","Book added successfully.");show("Add Book");
+    Dialogs.info("Success","Book added successfully.");show("Manage Books");
    }catch(Exception e){error(e);}
   });
   Button clear=secondary("Clear",()->{isbn.clear();title.clear();author.clear();category.clear();year.clear();qty.clear();});
   form("Book information",label("Book ID / ISBN"),isbn,label("Book Title"),title,label("Author"),author,
    label("Category"),category,label("Published Year"),year,label("Quantity"),qty,new HBox(10,save,clear));
+ }
+ private void booksPage() throws Exception {
+  TextField search=field("Search ISBN, title, author or category");
+  TableView<Book> table=new TableView<>();
+  table.getColumns().addAll(col("ISBN",(Book b)->b.isbn),col("Title",(Book b)->b.title),
+   col("Author",(Book b)->b.author),col("Category",(Book b)->b.category),
+   col("Year",(Book b)->String.valueOf(b.year)),col("Quantity",(Book b)->String.valueOf(b.quantity)),
+   col("Available",(Book b)->String.valueOf(b.available)));
+  table.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);
+  table.setPrefHeight(320);
+  List<Book> all=service.books();
+  table.setItems(FXCollections.observableArrayList(all));
+  search.textProperty().addListener((obs,old,value)->{
+   String q=value.strip().toLowerCase(java.util.Locale.ROOT);
+   table.setItems(FXCollections.observableArrayList(all.stream().filter(b->
+    (b.isbn+" "+b.title+" "+b.author+" "+b.category).toLowerCase(java.util.Locale.ROOT).contains(q)).toList()));
+  });
+  TextField isbn=field("ISBN"),title=field("Title"),author=field("Author"),
+   category=field("Category"),year=field("Year"),qty=field("Quantity");
+  table.getSelectionModel().selectedItemProperty().addListener((o,a,b)->{
+   if(b!=null){isbn.setText(b.isbn);title.setText(b.title);author.setText(b.author);
+    category.setText(b.category);year.setText(String.valueOf(b.year));qty.setText(String.valueOf(b.quantity));}
+  });
+  Button save=primary("Save selected book",()->{
+   Book b=table.getSelectionModel().getSelectedItem();
+   if(b==null){Dialogs.warning("Select book","Choose a book from the table.");return;}
+   try{
+    if(blank(isbn,title,author,category,year,qty))return;
+    service.updateBook(b.id,isbn.getText(),title.getText(),author.getText(),category.getText(),
+     Integer.parseInt(year.getText().strip()),Integer.parseInt(qty.getText().strip()));
+    Dialogs.info("Updated","Book details updated.");show("Manage Books");
+   }catch(Exception e){error(e);}
+  });
+  Button delete=secondary("Delete selected",()->{
+   Book b=table.getSelectionModel().getSelectedItem();
+   if(b==null){Dialogs.warning("Select book","Choose a book first.");return;}
+   if(Dialogs.confirm("Confirm delete","Delete "+b.title+"?"))try{
+    service.deleteBook(b.id);Dialogs.info("Deleted","Book removed.");show("Manage Books");
+   }catch(Exception e){error(e);}
+  });
+  save.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
+  delete.disableProperty().bind(table.getSelectionModel().selectedItemProperty().isNull());
+  form("Book catalog",new HBox(10,search,secondary("Refresh",()->show("Manage Books")),
+   primary("Add book",()->show("Add Book"))),table);
+  form("Edit selected book",new HBox(12,new VBox(6,label("ISBN"),isbn),new VBox(6,label("Title"),title),
+   new VBox(6,label("Author"),author)),new HBox(12,new VBox(6,label("Category"),category),
+   new VBox(6,label("Published year"),year),new VBox(6,label("Quantity"),qty)),new HBox(10,save,delete));
  }
  private void addMemberForm(){
   TextField code=field("Member ID"),name=field("Full name"),email=field("Email"),
@@ -102,9 +154,9 @@ public class DashboardController {
     if(blank(code,name,email,phone,address))return;
     if(!email.getText().matches("^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$"))
      throw new IllegalArgumentException("Enter a valid email address.");
-    dao.addMember(code.getText().trim(),name.getText().trim(),email.getText().trim(),
+    service.addMember(code.getText().trim(),name.getText().trim(),email.getText().trim(),
      phone.getText().trim(),address.getText().trim());
-    Dialogs.info("Success","Member registered successfully.");show("Add Member");
+    Dialogs.info("Success","Member registered successfully.");show("Manage Members");
    }catch(Exception e){error(e);}
   });
   form("Member information",label("Member ID"),code,label("Full Name"),name,label("Email"),email,
@@ -113,21 +165,21 @@ public class DashboardController {
  private void membersPage() throws Exception {
   TextField search=field("Search by member ID, name or email");
   TableView<Member> table=memberTable();
-  Runnable reload=()->{try{table.setItems(FXCollections.observableArrayList(dao.members(search.getText())));}catch(Exception e){error(e);}};
+  Runnable reload=()->{try{table.setItems(FXCollections.observableArrayList(service.members(search.getText())));}catch(Exception e){error(e);}};
   search.textProperty().addListener((o,a,b)->reload.run());reload.run();
   TextField code=field("Member ID"),name=field("Full name"),email=field("Email"),phone=field("Phone"),address=field("Address");
   Button edit=primary("Save selected member",()->{
    Member m=table.getSelectionModel().getSelectedItem();
    if(m==null){Dialogs.warning("Select member","Choose a member from the table.");return;}
    try{if(blank(code,name,email,phone,address))return;
-    dao.updateMember(m.id,code.getText(),name.getText(),email.getText(),phone.getText(),address.getText());
+    service.updateMember(m.id,code.getText(),name.getText(),email.getText(),phone.getText(),address.getText());
     reload.run();Dialogs.info("Updated","Member details updated.");
    }catch(Exception e){error(e);}
   });
   Button delete=secondary("Delete selected",()->{
    Member m=table.getSelectionModel().getSelectedItem();
    if(m==null){Dialogs.warning("Select member","Choose a member first.");return;}
-   if(Dialogs.confirm("Confirm delete","Delete "+m.name+"?"))try{dao.deleteMember(m.id);reload.run();}
+   if(Dialogs.confirm("Confirm delete","Delete "+m.name+"?"))try{service.deleteMember(m.id);reload.run();}
    catch(Exception e){error(e);}
   });
   table.getSelectionModel().selectedItemProperty().addListener((o,a,m)->{
@@ -140,12 +192,12 @@ public class DashboardController {
   TableView<Member> t=new TableView<>();
   t.getColumns().add(col("Member ID",m->m.code));t.getColumns().add(col("Full Name",m->m.name));
   t.getColumns().add(col("Email",m->m.email));t.getColumns().add(col("Phone",m->m.phone));
-  t.getColumns().add(col("Address",m->m.address));return t;
+  t.getColumns().add(col("Address",m->m.address));t.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);return t;
  }
  private void issuePage() throws Exception {
-  ComboBox<Member> member=new ComboBox<>(FXCollections.observableArrayList(dao.members("")));
+  ComboBox<Member> member=new ComboBox<>(FXCollections.observableArrayList(service.members("")));
   member.setPromptText("Select member");member.setMaxWidth(Double.MAX_VALUE);
-  ComboBox<Book> book=new ComboBox<>(FXCollections.observableArrayList(dao.books().stream().filter(b->b.available>0).toList()));
+  ComboBox<Book> book=new ComboBox<>(FXCollections.observableArrayList(service.books().stream().filter(b->b.available>0).toList()));
   book.setPromptText("Select available book");book.setMaxWidth(Double.MAX_VALUE);
   DatePicker issue=new DatePicker(LocalDate.now()),due=new DatePicker(LocalDate.now().plusDays(14));
   issue.setMaxWidth(Double.MAX_VALUE);due.setMaxWidth(Double.MAX_VALUE);
@@ -153,7 +205,7 @@ public class DashboardController {
    try{
     if(member.getValue()==null||book.getValue()==null||issue.getValue()==null||due.getValue()==null)
      throw new IllegalArgumentException("Select a member, book, issue date and due date.");
-    dao.issue(member.getValue().id,book.getValue().id,issue.getValue(),due.getValue());
+    service.issue(member.getValue().id,book.getValue().id,issue.getValue(),due.getValue());
     Dialogs.info("Success","Book issued successfully.");show("Issue Book");
    }catch(Exception e){error(e);}
   });
@@ -161,7 +213,7 @@ public class DashboardController {
    label("Issue date"),issue,label("Due date"),due,save);
  }
  private void returnPage() throws Exception {
-  List<Borrowing> open=dao.borrowings().stream().filter(b->b.returnDate==null).toList();
+  List<Borrowing> open=service.borrowings().stream().filter(b->b.returnDate==null).toList();
   ComboBox<Borrowing> record=new ComboBox<>(FXCollections.observableArrayList(open));
   record.setPromptText("Select borrowed book");record.setMaxWidth(Double.MAX_VALUE);
   DatePicker date=new DatePicker(LocalDate.now());date.setMaxWidth(Double.MAX_VALUE);
@@ -173,22 +225,33 @@ public class DashboardController {
    try{
     if(record.getValue()==null||date.getValue()==null)throw new IllegalArgumentException("Select a borrowed book and return date.");
     if(Dialogs.confirm("Confirm return","Mark this book as returned?")){
-     dao.returnBook(record.getValue().id,date.getValue());Dialogs.info("Returned","Book return recorded.");show("Return Book");
+     service.returnBook(record.getValue().id,date.getValue());Dialogs.info("Returned","Book return recorded.");show("Return Book");
     }
    }catch(Exception e){error(e);}
   });
   form("Return a borrowed book",label("Borrowed book"),record,details,label("Return date"),date,ret);
  }
  private void historyPage() throws Exception {
-  TableView<Borrowing> t=borrowingTable(dao.borrowings());t.setPrefHeight(500);
-  form("Borrowing history",t);
+  List<Borrowing> all=service.borrowings();
+  TableView<Borrowing> t=borrowingTable(all);t.setPrefHeight(500);
+  ComboBox<String> filter=new ComboBox<>(FXCollections.observableArrayList("All","BORROWED","RETURNED","OVERDUE"));
+  filter.setValue("All");
+  TextField search=field("Search member or book");
+  Runnable reload=()->{
+   String q=search.getText().strip().toLowerCase(java.util.Locale.ROOT);
+   t.setItems(FXCollections.observableArrayList(all.stream()
+    .filter(b->filter.getValue().equals("All") || b.displayStatus().equals(filter.getValue()))
+    .filter(b->(b.memberCode+" "+b.memberName+" "+b.title+" "+b.isbn).toLowerCase(java.util.Locale.ROOT).contains(q)).toList()));
+  };
+  filter.setOnAction(e->reload.run());search.textProperty().addListener((o,a,b)->reload.run());
+  form("Borrowing history",new HBox(10,search,filter,secondary("Refresh",()->show("Borrowing History"))),t);
  }
  private TableView<Borrowing> borrowingTable(List<Borrowing> list){
   TableView<Borrowing> t=new TableView<>(FXCollections.observableArrayList(list));
   t.getColumns().add(col("Member ID",b->b.memberCode));t.getColumns().add(col("Book Title",b->b.title));
   t.getColumns().add(col("Issue Date",b->b.issueDate.toString()));t.getColumns().add(col("Due Date",b->b.dueDate.toString()));
   t.getColumns().add(col("Return Date",b->b.returnDate==null?"—":b.returnDate.toString()));
-  t.getColumns().add(col("Status",Borrowing::displayStatus));return t;
+  t.getColumns().add(col("Status",Borrowing::displayStatus));t.setColumnResizePolicy(TableView.CONSTRAINED_RESIZE_POLICY_FLEX_LAST_COLUMN);return t;
  }
  private <T> TableColumn<T,String> col(String title,java.util.function.Function<T,String> fn){
   TableColumn<T,String> c=new TableColumn<>(title);
@@ -201,6 +264,13 @@ public class DashboardController {
   }return false;
  }
  private void error(Exception e){
-  e.printStackTrace();Dialogs.error("Operation failed",e.getMessage()==null?"An unexpected error occurred.":e.getMessage());
+  e.printStackTrace();
+  String message=e.getMessage()==null?"An unexpected error occurred.":e.getMessage();
+  if(e instanceof NumberFormatException)message="Please enter whole numbers for year and quantity.";
+  if(e instanceof java.sql.SQLException sql && sql.getErrorCode()==1062)
+   message="A unique ID, ISBN or email already exists. Use a different value.";
+  if(e instanceof java.sql.SQLException sql && sql.getErrorCode()==1451)
+   message="This entry has borrowing history and cannot be deleted.";
+  Dialogs.error("Operation failed",message);
  }
 }
