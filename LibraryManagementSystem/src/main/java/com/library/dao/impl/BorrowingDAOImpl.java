@@ -6,7 +6,6 @@ import com.library.model.*;
 import com.library.util.HibernateUtil;
 import jakarta.persistence.LockModeType;
 import java.util.List;
-import java.util.Optional;
 import java.time.LocalDate;
 
 /** Atomic Hibernate loan operations preserve stock and borrowing history. */

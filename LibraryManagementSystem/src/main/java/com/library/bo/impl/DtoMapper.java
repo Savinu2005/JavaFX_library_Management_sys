@@ -1,4 +1,4 @@
-package com.library.service;
+package com.library.bo.impl;
 
 import com.library.dto.BookDTO;
 import com.library.dto.MemberDTO;

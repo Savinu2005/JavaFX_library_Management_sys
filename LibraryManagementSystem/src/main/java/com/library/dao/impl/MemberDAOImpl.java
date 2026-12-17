@@ -7,7 +7,6 @@ import com.library.util.HibernateUtil;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
-import java.time.LocalDate;
 
 public final class MemberDAOImpl implements MemberDAO {
     @Override public List<Member> findAll() { return search(""); }

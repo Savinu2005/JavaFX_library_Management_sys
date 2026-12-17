@@ -7,7 +7,6 @@ import com.library.util.HibernateUtil;
 import jakarta.persistence.LockModeType;
 import java.util.List;
 import java.util.Optional;
-import java.time.LocalDate;
 
 /** Hibernate-backed catalog persistence; never exposes a managed entity. */
 public final class BookDAOImpl implements BookDAO {
