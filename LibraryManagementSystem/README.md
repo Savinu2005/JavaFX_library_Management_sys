@@ -1,6 +1,6 @@
-# BookNest – Library Management System with Hibernate ORM
+# BookNest – Library Management System: Layered Architecture + Hibernate
 
-Java 21 • JavaFX 21 • Maven • MySQL 8 • Hibernate ORM 6.6 • DTO-based layered architecture
+Java 21 • JavaFX 21 • Maven • MySQL 8 • Hibernate ORM 6.6 • BO/DAO layered architecture with DTOs
 
 ## Features
 
@@ -37,21 +37,38 @@ mvn javafx:run
 
 Environment overrides: LIBRARY_DB_URL, LIBRARY_DB_USER, LIBRARY_DB_PASSWORD. Never publish real passwords. The seeded librarian password is a simple demo credential; this is a classroom application, not production authentication.
 
-## Architecture
+## Layered architecture
 
 ```text
-View (FXML, CSS, JavaFX controls)
-          ↓
+View (FXML, CSS, JavaFX)
+         ↓
 Controller (LoginController, DashboardController)
-          ↕ DTOs (book, member, borrowing, dashboard and requests)
-Service (AuthService, LibraryService: validation/business rules; DtoMapper)
-          ↕ Model objects / validated values
-DAO (AuthDAO, LibraryDAO: sessions, HQL and transactions)
-          ↓
-HibernateUtil → JPA entities → MySQL
+         ↕ immutable request/read DTOs
+BOFactory → BO interfaces → BO implementations
+         ↕ detached model snapshots / validated values
+DAOFactory → DAO interfaces (CrudDAO<T> for catalog records)
+         ↓
+Hibernate DAO implementations → HibernateUtil
+         ↓
+JPA entities / HQL / transactions → MySQL
 ```
 
-DAO model classes Book, Member and Borrowing stay behind the service boundary. The controller exclusively uses immutable read DTOs and request DTOs for library operations. Hibernate HQL binds query parameters; issuing and returning books use transactions and pessimistic row locks. Stock edits preserve checked-out quantity. Books/members with borrowing history cannot be deleted; history stays intact.
+The controller depends on business interfaces, not SQL, Hibernate sessions, entities, or concrete DAO implementations. BO implementations receive DAO interfaces through constructor injection; a fake DAO can run business tests without a database. BOFactory is the composition root for business objects and DAOFactory supplies persistence implementations. Both factories are stateless singleton entry points; each call creates a stateless implementation, not a new SessionFactory.
+
+| Package | Responsibility |
+| --- | --- |
+| `controller` | Display JavaFX screens and handle events |
+| `dto` | Eight immutable Java record request/read DTOs |
+| `bo.custom` | Book, Member, Borrowing, Dashboard and Auth BO interfaces |
+| `bo.impl` | Business validation, DTO mapping, orchestration |
+| `dao.custom` | Book, Member, Borrowing and Auth persistence interfaces |
+| `dao.impl` | Hibernate ORM, typed HQL, mappings and atomic mutations |
+| `dao.CrudDAO<T>` | findAll, findById, save, update, deleteById, count |
+| `model` | Detached snapshots exchanged between BO and DAO |
+| `entity` | Four Hibernate/Jakarta Persistence table mappings |
+| `util` | SessionFactory, transaction lifecycle, DB settings and UI dialogs |
+
+BookDAO and MemberDAO extend the shared generic CrudDAO contract. Loan history has a specialized BorrowingDAO instead of unrestricted CRUD; it atomically issues/returns books while updating stock and preserving historical records. The BO layer validates input and dates before DAO calls. The DAO checks stock and historical constraints inside the same locked transaction so concurrent operations cannot invalidate checks. No managed entities or Hibernate sessions leak past the DAO boundary.
 
 ## DTO classes
 
@@ -68,7 +85,7 @@ The `com.library.dto` package contains Java 21 records, which supply immutable c
 | IssueRequestDTO | Member ID, book ID, issue and due dates |
 | ReturnRequestDTO | Loan ID and return date |
 
-Example flow: the JavaFX Add Book controller constructs a `BookRequestDTO`; `LibraryService.addBook` validates the request and calls the DAO. When the catalog is displayed, `LibraryService.books` maps database model objects into `BookDTO` instances using `DtoMapper`. The DAO now uses Hibernate-managed entities and HQL. The SQL schema and JavaFX screen layout are unchanged.
+Example flow: the JavaFX Add Book controller constructs a `BookRequestDTO`; `BookBO.addBook` delegates to `BookBOImpl`, which validates the request and calls `BookDAO.save`. When the catalog is displayed, `BookBOImpl.books` maps detached model objects into `BookDTO` instances using `DtoMapper`. The DAO now uses Hibernate-managed entities and HQL. The SQL schema and JavaFX screen layout are unchanged.
 
 ## Hibernate ORM
 
@@ -81,7 +98,7 @@ Example flow: the JavaFX Add Book controller constructs a `BookRequestDTO`; `Lib
 
 ## Test coverage
 
-`mvn clean test` runs eight JUnit tests on an isolated H2 database in MySQL compatibility mode. The actual MySQL server is never modified by these tests. They cover login, dashboard, book CRUD/search, member CRUD, date/input validation, stock changes, overdue status, returning and duplicate return rejection, DTO mapping and immutable snapshots, Hibernate mappings, rollback after a flushed insert, and concurrent stock locking.
+`mvn clean test` runs eleven JUnit tests: nine Hibernate integration tests on isolated H2 databases in MySQL compatibility mode, and two layer-contract tests (one injects a fake DAO without Hibernate). Coverage includes login, dashboard, book and member CRUD/search, input/date validation, stock changes, overdue status, return/duplicate return, DTO snapshots, entity mappings, rollback, concurrent loan locking, generic CRUD interfaces, factory composition, and BO validation/DTO mapping without a database. The actual MySQL server is never modified by the tests. Live MySQL must be verified on the target computer.
 
 Manual MySQL verification before submitting:
 
@@ -95,14 +112,6 @@ Manual MySQL verification before submitting:
 
 ## GitHub and assignment submission
 
-The archive preserves your existing Git repository and adds real commits for this work. Open the outer repository folder (the parent of this Maven project) in a terminal:
-
-```bash
-git status
-git log --oneline -8
-git remote -v
-```
-
-The original remote is preserved. Before pushing, rotate any MySQL password previously stored in the old Git history: removing a password from the latest commit does not erase past commits. Never commit the local config file. Do not force-push or rewrite history without reviewing the existing repository. Confirm the remote and branch, reconcile any remote changes, then push the appropriate branch.
+The public repository retains the preceding JDBC, DTO and Hibernate development history. This stage adds descriptive commits for DAO contracts, BO interfaces and controller refactoring, tests and documentation. The source ZIP is a snapshot of tracked source files; clone the public repository to obtain the full Git history. Never commit the local database config or force-push. If any secret was previously committed, rotate it.
 
 For the submission PDF, include the student name/ID, project title, public GitHub link, real commit history screenshot, and screenshots from your running MySQL-backed application (login, dashboard, book management, member management, issue, return, borrowing history).

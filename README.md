@@ -1,5 +1,7 @@
-# BookNest JavaFX Library Management System with Hibernate ORM
+# BookNest - Layered Architecture + Hibernate
 
-This version preserves the DTO boundary and uses Hibernate ORM for persistence. Open the [LibraryManagementSystem](LibraryManagementSystem) subfolder in IntelliJ IDEA. See the [setup instructions](LibraryManagementSystem/README.md).
+Standalone JavaFX library management application. This stage separates business operations into BO interfaces and implementations, and persistence into generic CRUD and specialized DAO interfaces backed by Hibernate ORM. Factories compose the layers; DTOs and the original MySQL schema remain intact.
 
-The Git repository is located at this root; the Maven pom.xml is located in LibraryManagementSystem.
+Open the [LibraryManagementSystem](LibraryManagementSystem) Maven project in IntelliJ IDEA. See [setup, architecture and test steps](LibraryManagementSystem/README.md).
+
+The repository root contains the Git history; the Maven pom.xml is in LibraryManagementSystem.
