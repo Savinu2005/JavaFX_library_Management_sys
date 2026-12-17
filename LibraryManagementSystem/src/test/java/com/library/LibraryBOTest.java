@@ -184,4 +184,29 @@ class LibraryBOTest {
         assertThrows(IllegalArgumentException.class,
                 () -> loans.returnBook(new ReturnRequestDTO(1, LocalDate.now().plusDays(1))));
     }
+    @Test void genericCrudDAOContractPersistsAndFindsRecords() {
+        var factory = com.library.dao.DAOFactory.getInstance();
+        com.library.dao.CrudDAO<com.library.model.Book> bookDAO = factory.bookDAO();
+        int initial = bookDAO.count();
+        bookDAO.save(new com.library.model.Book(0, "GENERIC-1", "Generic CRUD", "Author", "CS", 2024, 2, 2));
+        var book = bookDAO.findAll().stream().filter(b -> b.isbn.equals("GENERIC-1")).findFirst().orElseThrow();
+        assertEquals(initial + 1, bookDAO.count());
+        assertEquals("Generic CRUD", bookDAO.findById(book.id).orElseThrow().title);
+        bookDAO.update(new com.library.model.Book(book.id, book.isbn, "Edited", book.author, book.category, 2024, 3, 0));
+        assertEquals(3, bookDAO.findById(book.id).orElseThrow().available);
+        bookDAO.deleteById(book.id);
+        assertTrue(bookDAO.findById(book.id).isEmpty());
+        assertEquals(initial, bookDAO.count());
+
+        com.library.dao.CrudDAO<com.library.model.Member> memberDAO = factory.memberDAO();
+        int initialMembers = memberDAO.count();
+        memberDAO.save(new com.library.model.Member(0, "GENERIC-M", "Generic Member", "generic@example.org", "0771234567", "Kandy"));
+        var member = memberDAO.findAll().stream().filter(m -> m.code.equals("GENERIC-M")).findFirst().orElseThrow();
+        assertEquals(initialMembers + 1, memberDAO.count());
+        memberDAO.update(new com.library.model.Member(member.id, member.code, "Edited Member", member.email, member.phone, member.address));
+        assertEquals("Edited Member", memberDAO.findById(member.id).orElseThrow().name);
+        memberDAO.deleteById(member.id);
+        assertTrue(memberDAO.findById(member.id).isEmpty());
+        assertEquals(initialMembers, memberDAO.count());
+    }
 }
